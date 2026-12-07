@@ -11,7 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from fixture import make_fixture  # noqa: E402
+from fixture import make_fixture, use_gcc_o2_calloc  # noqa: E402
 from driver import build, conformity, project, subject  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -249,6 +249,16 @@ class Symbols(Base):
         self.edit("ft_strdup.c", "#include <stdlib.h>", "#include <stdlib.h>\n#include <string.h>")
         result = self.checks()
         self.assertEqual(self.status(result, "functions.externals"), "WARN")
+
+
+    def test_calloc_put_there_by_gcc_o2_is_not_ko(self):
+        if not use_gcc_o2_calloc(self.lib):
+            self.skipTest("gcc absent, ou il ne change pas malloc + zéros en calloc")
+        result = self.checks()
+        self.assertEqual(self.status(result, "functions.externals"), "WARN",
+                         self.detail(result, "functions.externals"))
+        self.assertIn("ft_calloc", self.detail(result, "functions.externals"))
+        self.assertIn("calloc", self.detail(result, "functions.externals"))
 
 
 class Prototypes(Base):

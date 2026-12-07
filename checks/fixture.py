@@ -2,6 +2,10 @@
 
 Les corps de fonctions ne font rien : cette fixture n'est pas une solution.
 Elle respecte le sujet v19.3, et chaque test la casse d'une seule façon."""
+import re
+import shutil
+import subprocess
+import tempfile
 from pathlib import Path
 
 TYPES = {
@@ -89,6 +93,44 @@ It contains ft_split, ft_itoa and ft_lstnew among others.
 # Resources
 The man pages. AI was used to review the documentation.
 """
+
+
+# Un ft_calloc correct : gcc -O2 change son malloc et sa boucle de zéros en un
+# appel à calloc.
+GOOD_CALLOC = """unsigned char\t*p;
+\tsize_t\t\t\ti;
+
+\tif (size && nmemb > SIZE_MAX / size)
+\t\treturn (NULL);
+\tp = malloc(nmemb * size);
+\tif (!p)
+\t\treturn (NULL);
+\ti = 0;
+\twhile (i < nmemb * size)
+\t\tp[i++] = 0;
+\treturn (p);"""
+
+
+def use_gcc_o2_calloc(root):
+    """Passe la libft à gcc -O2 avec GOOD_CALLOC ; retourne False si ce gcc n'y met pas calloc."""
+    root = Path(root)
+    gcc = shutil.which("gcc")
+    if gcc is None:
+        return False
+    path = root / "ft_calloc.c"
+    text = path.read_text().replace("return (malloc(nmemb * size));", GOOD_CALLOC)
+    path.write_text(text.replace("#include <stdlib.h>", "#include <stdint.h>\n#include <stdlib.h>"))
+    makefile = root / "Makefile"
+    makefile.write_text(makefile.read_text().replace("CC = cc", "CC = gcc")
+                        .replace("-Werror", "-Werror -O2"))
+    with tempfile.TemporaryDirectory() as tmp:
+        obj = Path(tmp) / "ft_calloc.o"
+        built = subprocess.run([gcc, "-Wall", "-Wextra", "-Werror", "-O2", "-I", str(root), "-c",
+                                str(path), "-o", str(obj)], stdout=subprocess.DEVNULL,
+                               stderr=subprocess.DEVNULL).returncode == 0
+        names = subprocess.run(["nm", str(obj)], stdout=subprocess.PIPE,
+                               universal_newlines=True).stdout if built else ""
+    return re.search(r"\bU calloc$", names, re.MULTILINE) is not None
 
 
 def header_text():

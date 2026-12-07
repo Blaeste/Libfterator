@@ -18,8 +18,10 @@ SKIP = "SKIP"
 _COMPILER_SYMBOLS = re.compile(
     r"^(_GLOBAL_OFFSET_TABLE_|__stack_chk_fail|__stack_chk_guard|_Unwind_Resume"
     r"|__x86\.get_pc_thunk\..*|__asan_.*|__ubsan_.*|__lsan_.*|__sanitizer_.*|_DYNAMIC)$")
-# Un compilateur optimisant peut remplacer une boucle par l'un de ces appels.
-_BUILTIN_REPLACEMENTS = {"memset", "memcpy", "memmove", "memcmp", "strlen", "bzero", "strchr"}
+# Un compilateur optimisant peut remplacer une boucle par l'un de ces appels, et
+# gcc -O2 un malloc suivi d'une mise à zéro par calloc.
+_BUILTIN_REPLACEMENTS = {"memset", "memcpy", "memmove", "memcmp", "strlen", "bzero", "strchr",
+                         "calloc"}
 _COMPILER_WORD = re.compile(
     r"(?:^|[\s;&|@(])((?:\S*/)?(?:cc|gcc|clang|tcc|g\+\+|c\+\+)(?:-\d+(?:\.\d+)*)?)\s")
 _AR_WORD = re.compile(r"(?:^|[\s;&|@(])(?:\S*/)?ar\s+[-a-zA-Z]*[rqs]")

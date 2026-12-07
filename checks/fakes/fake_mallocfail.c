@@ -131,3 +131,16 @@ TEST(mf, test_blocks_are_never_injected)
 		free(r);
 	}
 }
+
+TEST(mf, calloc_fails_in_its_turn)
+{
+	MALLOC_FAIL_LOOP
+	{
+		char	*p = calloc(4, 4);
+
+		if (lft_mf_injected())
+			ASSERT_NULL(p);
+		else
+			free(p);
+	}
+}

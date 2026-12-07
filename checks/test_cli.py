@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from driver import __version__, build, cli, report  # noqa: E402
 from driver.lang import set_lang  # noqa: E402
-from fixture import make_fixture  # noqa: E402
+from fixture import make_fixture, use_gcc_o2_calloc  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 CLI = str(ROOT / "libfterator")
@@ -173,6 +173,22 @@ class Robustness(Cli):
         (self.lib / "libfterator_v2").mkdir()
         (self.lib / "libfterator_v2" / "ft_ignored.c").write_text("not c at all\n")
         proc = self.run_cli("--run", "bzero/size_zero")
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+
+
+class GccCalloc(Cli):
+    """gcc -O2 change le malloc et la boucle de zéros d'un ft_calloc correct en calloc :
+    ce bloc doit être suivi, libéré et mis en échec comme ceux de malloc."""
+
+    def test_a_correct_ft_calloc_built_by_gcc_o2_passes(self):
+        if not use_gcc_o2_calloc(self.lib):
+            self.skipTest("gcc absent, ou il ne change pas malloc + zéros en calloc")
+        proc = self.run_cli("--run", "calloc/")
+        results = self.results()
+        self.assertTrue(results, proc.stdout)
+        bad = {name: (t["status"], t["detail"]) for name, t in results.items()
+               if t["status"] != "PASS"}
+        self.assertEqual(bad, {})
         self.assertEqual(proc.returncode, 0, proc.stdout)
 
 

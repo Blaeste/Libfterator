@@ -133,3 +133,45 @@ TEST(alloc, many_cycles_do_not_exhaust_mappings)
 		free(p);
 	}
 }
+
+/* gcc -O2 change malloc suivi d'une mise à zéro en un appel à calloc. */
+TEST(alloc, calloc_is_tracked_and_zeroed)
+{
+	unsigned char	*p = calloc(4, 4);
+	int				i;
+
+	ASSERT_NOT_NULL(p);
+	for (i = 0; i < 16; i++)
+		ASSERT_EQ(p[i], 0);
+	ASSERT_EQ(lft_malloc_calls(), 1);
+	ASSERT_EQ(lft_last_malloc_size(), 16);
+	ASSERT_EQ(lft_live_blocks(), 1);
+	free(p);
+	ASSERT_EQ(lft_live_blocks(), 0);
+}
+
+TEST(alloc, calloc_leak)
+{
+	ASSERT_NOT_NULL(calloc(2, 5));
+}
+
+TEST(alloc, calloc_zeroes_a_big_block)
+{
+	size_t			n = 3 * 1024 * 1024 + 5;
+	unsigned char	*p = calloc(n, 1);
+	size_t			i;
+
+	ASSERT_NOT_NULL(p);
+	for (i = 0; i < n; i++)
+		ASSERT_EQ(p[i], 0);
+	free(p);
+}
+
+TEST(alloc, calloc_overflow_returns_null)
+{
+	volatile size_t	huge = SIZE_MAX;
+
+	ASSERT_NULL(calloc(huge, 2));
+	ASSERT_NULL(calloc(2, huge));
+	ASSERT_EQ(lft_live_blocks(), 0);
+}

@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parent.parent
 ENGINE = ROOT / "engine"
 FAKES = Path(__file__).resolve().parent / "fakes"
 CC = os.environ.get("CC", "cc")
-WRAP = "-Wl,--wrap=malloc,--wrap=free"
+WRAP = "-Wl,--wrap=malloc,--wrap=free,--wrap=calloc"
 
 _tmp = None
 
@@ -214,6 +214,13 @@ class Allocations(unittest.TestCase):
         self.assertEqual(self.res.status("alloc/huge_size_returns_null"), "PASS",
                          self.res.detail("alloc/huge_size_returns_null"))
 
+    def test_calloc_is_tracked_like_malloc(self):
+        for name in ("alloc/calloc_is_tracked_and_zeroed", "alloc/calloc_zeroes_a_big_block",
+                     "alloc/calloc_overflow_returns_null"):
+            self.assertEqual(self.res.status(name), "PASS", self.res.detail(name))
+        self.assertEqual(self.res.status("alloc/calloc_leak"), "LEAK")
+        self.assertIn("10 octet", self.res.detail("alloc/calloc_leak"))
+
     def test_many_blocks_stay_supported(self):
         self.assertEqual(self.res.status("alloc/many_blocks"), "PASS",
                          self.res.detail("alloc/many_blocks"))
@@ -294,6 +301,10 @@ class MallocFailures(unittest.TestCase):
         name = "mf/function_without_malloc_fails"
         self.assertEqual(self.res.status(name), "FAIL")
         self.assertIn("malloc", self.res.detail(name))
+
+    def test_calloc_fails_in_its_turn(self):
+        name = "mf/calloc_fails_in_its_turn"
+        self.assertEqual(self.res.status(name), "PASS", self.res.detail(name))
 
     def test_blocks_of_the_test_are_never_injected(self):
         name = "mf/test_blocks_are_never_injected"

@@ -411,6 +411,46 @@ class AbnormalExit(Cli):
         self.assertIn("  Tests      : 2/2  (incomplete run)\n", out.getvalue())
 
 
+class Logs(unittest.TestCase):
+    """out/ garde les derniers logs seulement, et toujours celui du run (42pal en montre le lien)."""
+
+    def setUp(self):
+        self.out = Path(tempfile.mkdtemp(prefix="lft-out-"))
+        self.addCleanup(shutil.rmtree, str(self.out), True)
+
+    def write_log(self):
+        rep = report.Reporter(stream=io.StringIO(), color=False)
+        rep.echo("RÉSUMÉ")
+        return report.write_log(self.out, rep)
+
+    def logs(self):
+        return sorted(p.name for p in self.out.glob("libfterator_*.log"))
+
+    def test_only_the_last_logs_are_kept(self):
+        old = ["libfterator_20260101_0000%02d_000000.log" % i for i in range(15)]
+        for name in old:
+            (self.out / name).write_text("old\n")
+        (self.out / "notes.txt").write_text("mine\n")
+        log = self.write_log()
+        self.assertEqual(log.read_text(encoding="utf-8"), "RÉSUMÉ\n")
+        self.assertEqual(self.logs(), old[-(report.KEPT_LOGS - 1):] + [log.name])
+        self.assertTrue((self.out / "notes.txt").exists())
+
+    def test_the_log_of_the_run_is_always_kept(self):
+        future = ["libfterator_29990101_0000%02d_000000.log" % i for i in range(12)]
+        for name in future:
+            (self.out / name).write_text("future\n")
+        log = self.write_log()
+        self.assertTrue(log.exists())
+        self.assertEqual(len(self.logs()), report.KEPT_LOGS)
+
+    def test_successive_runs_never_go_past_the_limit(self):
+        for _ in range(report.KEPT_LOGS + 3):
+            log = self.write_log()
+        self.assertEqual(len(self.logs()), report.KEPT_LOGS)
+        self.assertIn(log.name, self.logs())
+
+
 class RunTests(unittest.TestCase):
     def test_the_output_of_the_runner_is_closed(self):
         """Sinon une ResourceWarning à chaque run (python3 -W error::ResourceWarning)."""

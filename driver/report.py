@@ -212,6 +212,13 @@ class Reporter:
             self.echo("  " + line)
 
 
+# out/ garde les logs des 10 derniers runs : de quoi comparer un run aux
+# précédents, quand chaque run (de 42pal aussi) en écrit un d'environ 10 Ko.
+# Celui du run n'est jamais supprimé : son chemin est dans le JSON.
+KEPT_LOGS = 10
+_LOG_NAME = re.compile(r"^libfterator_\d{8}_\d{6}_\d{6}\.log$")
+
+
 def write_log(out_dir, reporter):
     """Écrit le rapport sans couleurs et retourne son chemin."""
     out_dir = Path(out_dir)
@@ -221,7 +228,20 @@ def write_log(out_dir, reporter):
     clean = re.compile(r"\033\[[0-9;]*m")
     lines = [clean.sub("", line) for line in reporter.log_lines]
     log.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    _prune_logs(out_dir, log)
     return log
+
+
+def _prune_logs(out_dir, log):
+    """Supprime les logs les plus anciens (par la date de leur nom) au-delà de KEPT_LOGS."""
+    others = sorted(path for path in out_dir.iterdir()
+                    if _LOG_NAME.match(path.name) and path.name != log.name)
+    for path in others[:max(0, len(others) - (KEPT_LOGS - 1))]:
+        try:
+            path.unlink()
+        except OSError:
+            # Déjà supprimé par un run en parallèle, ou protégé : il reste.
+            pass
 
 
 # La version du JSON : elle change quand un champ change de sens ou disparaît.

@@ -104,7 +104,7 @@ UNDEFINED CASES, for information (not counted)
 | `--stream` | one JSON line per event on the output, as the run goes (for a live display) |
 | `--version` | shows the version |
 
-The exit code is `0` if everything passes, `1` if there is a KO and `2` for a wrong use. Each run writes a report in `out/`.
+The exit code is `0` if everything passes, `1` if there is a KO and `2` for a wrong use. Each run writes a report in `out/`, which keeps those of the last 10 runs.
 
 The JSON is for other tools, like [42pal](https://github.com/Blaeste/42pal). It is written even when nothing could run, and its `format` field (`1` today) changes if a field changes meaning:
 

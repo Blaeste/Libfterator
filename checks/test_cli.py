@@ -1,4 +1,6 @@
 """Tests de bout en bout du lanceur, y compris les modes valgrind et ASan."""
+import argparse
+import gc
 import io
 import json
 import os
@@ -8,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import warnings
 from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
@@ -406,6 +409,24 @@ class AbnormalExit(Cli):
         self.assertIn("The test runner: exit code 2.", data["error"]["detail"])
         self.assertIn("fork: Resource temporarily unavailable", data["error"]["detail"])
         self.assertIn("  Tests      : 2/2  (incomplete run)\n", out.getvalue())
+
+
+class RunTests(unittest.TestCase):
+    def test_the_output_of_the_runner_is_closed(self):
+        """Sinon une ResourceWarning à chaque run (python3 -W error::ResourceWarning)."""
+        runner = Path(tempfile.mkdtemp(prefix="lft-cli-")) / "runner"
+        self.addCleanup(shutil.rmtree, str(runner.parent), True)
+        runner.write_text("#!/bin/sh\nprintf 'PASS\\tbzero/basic\\t1\\t\\n'\n")
+        runner.chmod(0o755)
+        args = argparse.Namespace(timeout=5, seed=42, run=None)
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            results, code, _ = cli.run_tests(runner, args)
+            gc.collect()
+        self.assertEqual([r.name for r in results], ["bzero/basic"])
+        self.assertEqual(code, 0)
+        self.assertEqual([str(w.message) for w in caught if issubclass(w.category, ResourceWarning)],
+                         [])
 
 
 class IncompleteRun(unittest.TestCase):

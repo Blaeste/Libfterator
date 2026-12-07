@@ -92,17 +92,17 @@ def run_tests(exe, args, extra=(), env=None, on_result=None):
     if args.run:
         cmd += ["--run", args.run]
     # Dans un fichier et pas un pipe : le runner n'y est jamais bloqué.
+    # Le with de Popen ferme sa sortie et attend sa fin.
     with tempfile.TemporaryFile() as errors:
-        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=errors,
-                                universal_newlines=True, errors="replace", env=env)
-        results = []
-        for line in proc.stdout:
-            parsed = report.parse_line(line)
-            if parsed:
-                results.append(parsed)
-                if on_result is not None:
-                    on_result(parsed)
-        proc.wait()
+        with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=errors,
+                              universal_newlines=True, errors="replace", env=env) as proc:
+            results = []
+            for line in proc.stdout:
+                parsed = report.parse_line(line)
+                if parsed:
+                    results.append(parsed)
+                    if on_result is not None:
+                        on_result(parsed)
         errors.seek(0)
         stderr = errors.read().decode("utf-8", "replace")
     return results, proc.returncode, stderr

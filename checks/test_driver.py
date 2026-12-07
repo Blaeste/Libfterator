@@ -193,6 +193,26 @@ class Files(Base):
         self.assertKo(self.checks(), "files.unused", "ft_unused.c")
 
 
+class ReadOnly(Base):
+    """Un projet en lecture seule (un dépôt monté sans écriture) se teste sur une copie à nous."""
+
+    def tearDown(self):
+        for path in [self.lib] + list(self.lib.rglob("*")):
+            path.chmod(0o755)
+        super().tearDown()
+
+    def test_a_read_only_project_is_tested_on_a_writable_copy(self):
+        for path in self.lib.iterdir():
+            path.chmod(0o444)
+        self.lib.chmod(0o555)
+        result = self.checks()
+        bad = [(c.key, c.status, c.detail) for c in result.checks
+               if c.status not in ("OK", "SKIP")]
+        self.assertEqual(bad, [])
+        self.ws.cleanup()
+        self.assertFalse(self.ws.root.exists())
+
+
 @unittest.skipIf(os.geteuid() == 0, "root lit tous les fichiers")
 class Unreadable(Base):
     """Un fichier illisible arrête la copie : CopyError le nomme, rien ne reste dans work."""

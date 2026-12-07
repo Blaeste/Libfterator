@@ -61,6 +61,11 @@ class Workspace:
             self.cleanup()
             raise CopyError([(self._name(err.filename or self.source),
                               err.strerror or str(err))]) from None
+        # La copie est à nous : un projet en lecture seule doit s'y construire, et
+        # cleanup() la supprimer. Jamais à travers un lien, qui mène hors de la copie.
+        for path in [self.lib] + list(self.lib.rglob("*")):
+            if not path.is_symlink():
+                path.chmod(path.stat().st_mode | (0o700 if path.is_dir() else 0o600))
         # Les restes d'une ancienne compilation fausseraient tous les contrôles.
         for pattern in ("*.o", "*.a"):
             for path in self.lib.rglob(pattern):

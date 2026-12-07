@@ -1,5 +1,6 @@
 """Copie de travail du projet : le dossier d'origine n'est jamais modifié."""
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -12,6 +13,18 @@ MakeResult = namedtuple("MakeResult", "code output")
 
 _CLEAN_ENV = ("MAKEFLAGS", "MFLAGS", "MAKELEVEL", "MAKEOVERRIDES", "CC", "CFLAGS",
               "AR", "ARFLAGS", "LDFLAGS", "NAME")
+# "[Errno 13] Permission denied: '/chemin'" : la raison seule.
+_ERRNO = re.compile(r"^\[Errno \d+\] (?P<reason>.*?)(?:: '.*')?$")
+
+
+class CopyError(Exception):
+    """Le projet n'a pas pu être copié (un fichier illisible).
+
+    files : [(chemin dans le projet, raison)]."""
+
+    def __init__(self, files):
+        super().__init__(files)
+        self.files = files
 
 
 def _ignore_factory(tester_root):
@@ -25,6 +38,11 @@ def _ignore_factory(tester_root):
     return ignore
 
 
+def _reason(text):
+    match = _ERRNO.match(text)
+    return match.group("reason") if match else text
+
+
 class Workspace:
     def __init__(self, source, work_root, tester_root=None):
         self.source = Path(source).resolve()
@@ -32,14 +50,28 @@ class Workspace:
         work_root.mkdir(parents=True, exist_ok=True)
         self.root = Path(tempfile.mkdtemp(prefix="run-", dir=str(work_root)))
         self.lib = self.root / "libft"
-        shutil.copytree(str(self.source), str(self.lib), symlinks=True,
-                        ignore=_ignore_factory(tester_root))
+        try:
+            shutil.copytree(str(self.source), str(self.lib), symlinks=True,
+                            ignore=_ignore_factory(tester_root))
+        except shutil.Error as err:
+            self.cleanup()
+            raise CopyError([(self._name(entry[0]), _reason(str(entry[-1])))
+                             for entry in err.args[0]]) from None
+        except OSError as err:
+            self.cleanup()
+            raise CopyError([(self._name(err.filename or self.source),
+                              err.strerror or str(err))]) from None
         # Les restes d'une ancienne compilation fausseraient tous les contrôles.
         for pattern in ("*.o", "*.a"):
             for path in self.lib.rglob(pattern):
                 path.unlink()
         self.env = {k: v for k, v in os.environ.items() if k not in _CLEAN_ENV}
         self.env["LC_ALL"] = "C"
+
+    def _name(self, path):
+        """Le chemin d'un fichier dans le projet ; le dossier du projet en entier."""
+        name = os.path.relpath(str(path), str(self.source))
+        return str(self.source) if name == "." else name
 
     @property
     def archive(self):

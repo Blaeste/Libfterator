@@ -193,6 +193,34 @@ class Files(Base):
         self.assertKo(self.checks(), "files.unused", "ft_unused.c")
 
 
+@unittest.skipIf(os.geteuid() == 0, "root lit tous les fichiers")
+class Unreadable(Base):
+    """Un fichier illisible arrête la copie : CopyError le nomme, rien ne reste dans work."""
+
+    def tearDown(self):
+        for path in [self.lib] + list(self.lib.rglob("*")):
+            path.chmod(0o755)
+        super().tearDown()
+
+    def copy_error(self):
+        work = self.tmp / "work"
+        with self.assertRaises(project.CopyError) as caught:
+            project.Workspace(self.lib, work)
+        self.assertEqual(list(work.iterdir()), [])
+        return dict(caught.exception.files)
+
+    def test_an_unreadable_file_is_named_with_its_reason(self):
+        (self.lib / "secret.txt").write_text("x")
+        (self.lib / "secret.txt").chmod(0)
+        self.assertEqual(self.copy_error(), {"secret.txt": "Permission denied"})
+
+    def test_an_unreadable_folder_is_named(self):
+        (self.lib / "private").mkdir()
+        (self.lib / "private" / "notes.txt").write_text("x")
+        (self.lib / "private").chmod(0)
+        self.assertEqual(list(self.copy_error()), ["private"])
+
+
 class Symbols(Base):
     def add_file(self, name, code):
         (self.lib / name).write_text('#include "libft.h"\n' + code)

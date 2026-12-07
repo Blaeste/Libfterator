@@ -162,6 +162,24 @@ class Robustness(Cli):
         self.assertEqual(proc.returncode, 1)
         self.assertNoTraceback(proc)
 
+    @unittest.skipIf(os.geteuid() == 0, "root lit tous les fichiers")
+    def test_an_unreadable_file_gives_a_clear_error_never_a_traceback(self):
+        (self.lib / "secret.txt").write_text("x")
+        (self.lib / "secret.txt").chmod(0)
+        proc = self.run_cli()
+        self.assertNoTraceback(proc)
+        self.assertEqual(proc.returncode, 2, proc.stdout)
+        self.assertIn("secret.txt", proc.stdout)
+        error = json.loads(self.json.read_text(encoding="utf-8"))["error"]
+        self.assertIn("secret.txt", error["title"])
+        self.assertIn("Permission denied", error["detail"])
+        stream = subprocess.run([CLI, str(self.lib), "--stream", "--lang", "en"],
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                universal_newlines=True, timeout=60)
+        events = [json.loads(line) for line in stream.stdout.splitlines()]
+        self.assertEqual([e["event"] for e in events], ["start", "error"])
+        self.assertIn("Unreadable file in the project: secret.txt", events[1]["title"])
+
     def test_path_with_spaces(self):
         spaced = self.tmp / "dossier avec espaces"
         shutil.move(str(self.lib), str(spaced))

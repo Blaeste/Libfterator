@@ -30,7 +30,7 @@ The messages are in French by default: `--lang en` gives them in English (42pal 
 | README | first line in italics with the logins, sections Description, Instructions, Resources, use of AI, description of the library |
 | Header | exact prototypes (including `unsigned int ft_lstsize`), `t_list`, include guard, no `restrict` |
 | Makefile | `NAME`, rules, `cc`, `-Wall -Wextra -Werror`, `ar`, no `libtool` and no `-std=c99`, no relink, what `clean`, `fclean`, `re` do |
-| Functions | all 43 there with `make` alone, helpers `static`, no globals, external functions allowed function by function |
+| Functions | all 43 there with `make` alone, helpers `static` (a function declared in `libft.h` is public), no globals, external functions allowed function by function |
 | Norm | norminette, if it is installed |
 
 Each check gives `OK` or `KO`. `WARN` (a point to look at) and `SKIP` (the check could not be done) do not count in the score.

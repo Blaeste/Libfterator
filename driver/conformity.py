@@ -367,7 +367,19 @@ def _allowed_for(defines):
     return allowed
 
 
-def check_symbols(ws, result):
+def _declared_in_header(args):
+    """Vrai si libft.h déclare la fonction : elle est publique, pas un helper."""
+    name, lib, cc = args
+    code = ('#include <stddef.h>\n#include "libft.h"\n'
+            "void\t*lft_probe(void);\nvoid\t*lft_probe(void)\n{\n\treturn ((void *)&%s);\n}\n"
+            % name)
+    proc = subprocess.run([cc, "-x", "c", "-fsyntax-only", "-w", "-I", str(lib), "-"], input=code,
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                          universal_newlines=True)
+    return proc.returncode == 0
+
+
+def check_symbols(ws, result, cc="cc"):
     group = tr("Fonctions", "Functions")
     syms = symbols.read_symbols(ws.archive, ws.env)
     result.defined = symbols.defined_functions(syms)
@@ -387,10 +399,15 @@ def check_symbols(ws, result):
                                                "The 43 functions are in libft.a with make"),
                KO if missing else OK, detail)
 
-    helpers = sorted(result.defined - set(subject.NAMES))
+    # Une fonction en plus déclarée dans libft.h est publique ; les autres doivent être static.
+    extra = sorted(result.defined - set(subject.NAMES))
+    with ThreadPoolExecutor(max_workers=os.cpu_count() or 2) as pool:
+        public = list(pool.map(_declared_in_header, [(name, ws.lib, cc) for name in extra]))
+    helpers = [name for name, declared in zip(extra, public) if not declared]
     result.add("functions.static", group, tr("Helpers déclarés static",
                                              "Helpers declared static"), KO if helpers else OK,
-               tr("non static : ", "not static: ") + ", ".join(helpers) if helpers else "")
+               tr("non static et absents de libft.h : ", "not static and not declared in libft.h: ")
+               + ", ".join(helpers) if helpers else "")
 
     global_vars = sorted({s.name for s in syms if s.kind in "DBCGSRdbgsr"
                           and not s.name.startswith((".", "__"))
@@ -649,7 +666,7 @@ def run_all(ws, norminette=True, cc="cc", on_check=None):
     check_header(ws, result, cc)
     check_makefile(ws, result)
     if result.archive_ok:
-        check_symbols(ws, result)
+        check_symbols(ws, result, cc)
     check_files(ws, result)
     if result.archive_ok:
         check_unused_sources(ws, result)

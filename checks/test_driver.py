@@ -254,6 +254,21 @@ class Symbols(Base):
         self.edit("ft_strlen.c", "size_t\tft_strlen", "int\tcount_stuff(void)\n{\n\treturn (0);\n}\n\nsize_t\tft_strlen")
         self.assertKo(self.checks(), "functions.static", "count_stuff")
 
+    def test_public_function_declared_in_the_header_is_fine(self):
+        self.edit("libft.h", "#endif", "int\tft_isspace(int c);\n\n#endif")
+        self.add_file("ft_isspace.c", "int\tft_isspace(int c)\n{\n\treturn (c == ' ');\n}\n")
+        result = self.checks()
+        self.assertEqual(self.status(result, "functions.static"), "OK",
+                         self.detail(result, "functions.static"))
+
+    def test_only_the_functions_missing_from_the_header_must_be_static(self):
+        self.edit("libft.h", "#endif", "int\tft_isspace(int c);\n\n#endif")
+        self.add_file("ft_isspace.c", "int\tft_isspace(int c)\n{\n\treturn (c == ' ');\n}\n\n"
+                      "int\tcount_stuff(void)\n{\n\treturn (0);\n}\n")
+        result = self.checks()
+        self.assertKo(result, "functions.static", "count_stuff")
+        self.assertNotIn("ft_isspace", self.detail(result, "functions.static"))
+
     def test_static_helper_is_fine(self):
         self.edit("ft_strlen.c", "size_t\tft_strlen", "static int\tcount_stuff(void)\n{\n\treturn (0);\n}\n\nsize_t\tft_strlen")
         self.edit("ft_strlen.c", "(void)s;", "(void)s;\n\t(void)count_stuff;")

@@ -1,4 +1,5 @@
 /* Faux tests : suivi des blocs alloués pendant un test. */
+#include <errno.h>
 #include <stdlib.h>
 #include "lft_test.h"
 
@@ -171,7 +172,11 @@ TEST(alloc, calloc_overflow_returns_null)
 {
 	volatile size_t	huge = SIZE_MAX;
 
+	errno = 0;
 	ASSERT_NULL(calloc(huge, 2));
+	ASSERT_EQ(errno, ENOMEM);
+	errno = 0;
 	ASSERT_NULL(calloc(2, huge));
+	ASSERT_EQ(errno, ENOMEM);
 	ASSERT_EQ(lft_live_blocks(), 0);
 }

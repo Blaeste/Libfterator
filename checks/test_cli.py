@@ -2,6 +2,7 @@
 import argparse
 import gc
 import io
+import itertools
 import json
 import os
 import re
@@ -293,6 +294,18 @@ class Stream(Cli):
         self.assertLess(first_check, first_test)
         self.assertEqual(set(events[first_check]), {"event", "key", "group", "label", "status", "detail"})
         self.assertEqual(set(events[first_test]), {"event", "name", "status", "detail", "ms"})
+
+    def test_each_group_of_checks_comes_in_one_block(self):
+        """42pal écrit le nom du groupe à chaque changement : Fichiers une seule fois."""
+        _, events = self.events()
+        checks = [e for e in events if e["event"] == "check"]
+        self.assertIn("files.unused", [e["key"] for e in checks])
+        streamed = [group for group, _ in itertools.groupby(e["group"] for e in checks)]
+        self.assertEqual(len(streamed), len(set(streamed)), streamed)
+        conformity = json.loads(self.json.read_text(encoding="utf-8"))["conformity"]
+        written = [group for group, _ in itertools.groupby(c["group"] for c in conformity)]
+        self.assertEqual(written, ["Fichiers", "README", "Header", "Makefile", "Fonctions"])
+        self.assertEqual(sorted(e["key"] for e in checks), sorted(c["key"] for c in conformity))
 
     def test_the_number_of_tests_comes_before_them(self):
         _, events = self.events("--no-conformity")

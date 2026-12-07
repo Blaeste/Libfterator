@@ -642,12 +642,16 @@ def run_all(ws, norminette=True, cc="cc", on_check=None):
     if norminette:
         pool = ThreadPoolExecutor(max_workers=1)
         norm_future = pool.submit(check_norminette, ws.source)
-    check_files(ws, result)
+    # Chaque groupe d'un bloc dans --stream : les fichiers viennent après les
+    # fonctions, car files.unused lit libft.a tel que make bonus a pu le laisser.
+    # Le tri de la fin remet l'ordre du rapport et du JSON.
     check_readme(ws, result)
     check_header(ws, result, cc)
     check_makefile(ws, result)
     if result.archive_ok:
         check_symbols(ws, result)
+    check_files(ws, result)
+    if result.archive_ok:
         check_unused_sources(ws, result)
     if norm_future is not None:
         result.add_check(norm_future.result())

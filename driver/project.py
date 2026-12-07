@@ -2,6 +2,7 @@
 import os
 import re
 import shutil
+import stat
 import subprocess
 import tempfile
 from collections import namedtuple
@@ -43,6 +44,27 @@ def _reason(text):
     return match.group("reason") if match else text
 
 
+def _make_writable(top):
+    """Rend top et tout ce qu'il contient modifiable et effaçable par nous.
+
+    Jamais à travers un lien, qui mène hors de la copie. Un chemin disparu ou
+    refusé est laissé tel quel : rmtree dira ce qui reste."""
+    def own(path, bits):
+        try:
+            mode = os.lstat(path).st_mode
+            if not stat.S_ISLNK(mode):
+                os.chmod(path, mode | bits)
+        except OSError:
+            pass
+    own(str(top), 0o700)
+    # De haut en bas : un dossier est ouvert avant que walk n'y descende.
+    for folder, dirs, files in os.walk(str(top)):
+        for name in dirs:
+            own(os.path.join(folder, name), 0o700)
+        for name in files:
+            own(os.path.join(folder, name), 0o600)
+
+
 class Workspace:
     def __init__(self, source, work_root, tester_root=None):
         self.source = Path(source).resolve()
@@ -61,11 +83,8 @@ class Workspace:
             self.cleanup()
             raise CopyError([(self._name(err.filename or self.source),
                               err.strerror or str(err))]) from None
-        # La copie est à nous : un projet en lecture seule doit s'y construire, et
-        # cleanup() la supprimer. Jamais à travers un lien, qui mène hors de la copie.
-        for path in [self.lib] + list(self.lib.rglob("*")):
-            if not path.is_symlink():
-                path.chmod(path.stat().st_mode | (0o700 if path.is_dir() else 0o600))
+        # La copie est à nous : un projet en lecture seule doit s'y construire.
+        _make_writable(self.lib)
         # Les restes d'une ancienne compilation fausseraient tous les contrôles.
         for pattern in ("*.o", "*.a"):
             for path in self.lib.rglob(pattern):
@@ -99,3 +118,8 @@ class Workspace:
 
     def cleanup(self):
         shutil.rmtree(str(self.root), ignore_errors=True)
+        if self.root.exists():
+            # Un dossier sans droit d'écriture (copié avant une erreur, ou fait
+            # par make) garde ses fichiers : le rendre modifiable, et recommencer.
+            _make_writable(self.root)
+            shutil.rmtree(str(self.root), ignore_errors=True)

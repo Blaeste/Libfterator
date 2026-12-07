@@ -224,6 +224,14 @@ class ReadOnly(Base):
         self.ws.cleanup()
         self.assertFalse(self.ws.root.exists())
 
+    def test_a_folder_made_read_only_during_the_run_is_removed(self):
+        ws = project.Workspace(self.lib, self.tmp / "work")
+        (ws.lib / "obj").mkdir()
+        (ws.lib / "obj" / "ft_strlen.o").write_text("x")
+        (ws.lib / "obj").chmod(0o555)
+        ws.cleanup()
+        self.assertFalse(ws.root.exists())
+
 
 @unittest.skipIf(os.geteuid() == 0, "root lit tous les fichiers")
 class Unreadable(Base):
@@ -251,6 +259,15 @@ class Unreadable(Base):
         (self.lib / "private" / "notes.txt").write_text("x")
         (self.lib / "private").chmod(0)
         self.assertEqual(list(self.copy_error()), ["private"])
+
+    def test_a_read_only_folder_with_an_unreadable_file_leaves_nothing(self):
+        sub = self.lib / "sub"
+        sub.mkdir()
+        (sub / "a_readable.c").write_text("x")
+        (sub / "z_secret.c").write_text("x")
+        (sub / "z_secret.c").chmod(0)
+        sub.chmod(0o555)
+        self.assertEqual(self.copy_error(), {"sub/z_secret.c": "Permission denied"})
 
 
 class Symbols(Base):

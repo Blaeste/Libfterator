@@ -373,10 +373,7 @@ def _declared_in_header(args):
     code = ('#include <stddef.h>\n#include "libft.h"\n'
             "void\t*lft_probe(void);\nvoid\t*lft_probe(void)\n{\n\treturn ((void *)&%s);\n}\n"
             % name)
-    proc = subprocess.run([cc, "-x", "c", "-fsyntax-only", "-w", "-I", str(lib), "-"], input=code,
-                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                          universal_newlines=True)
-    return proc.returncode == 0
+    return _compile_snippet(code, lib, cc, warnings=("-w",))[0]
 
 
 def check_symbols(ws, result, cc="cc"):
@@ -482,10 +479,15 @@ def _indirect_check(table):
 
 # -------------------------------- Header --------------------------------
 
-def _compile_snippet(code, lib, cc):
-    proc = subprocess.run([cc, "-x", "c", "-fsyntax-only", "-Wall", "-Wextra", "-Werror",
-                           "-I", str(lib), "-"], input=code, stdout=subprocess.PIPE,
-                          stderr=subprocess.STDOUT, universal_newlines=True)
+def _compile_snippet(code, lib, cc, warnings=("-Wall", "-Wextra", "-Werror")):
+    """Compile code, lu sur stdin, avec le libft.h de lib.
+
+    Lu sur stdin, un #include "libft.h" cherche dans le dossier courant avant
+    tout -I : cc tourne dans lib, jamais là où libfterator est lancé."""
+    proc = subprocess.run([cc, "-x", "c", "-fsyntax-only"] + list(warnings)
+                          + ["-I", str(lib), "-"], input=code, cwd=str(lib),
+                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                          universal_newlines=True)
     return proc.returncode == 0, proc.stdout
 
 

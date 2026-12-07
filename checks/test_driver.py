@@ -39,6 +39,18 @@ class Base(unittest.TestCase):
         self.ws = ws
         return result
 
+    def checks_from_elsewhere(self, header, **kwargs):
+        """Les contrôles lancés depuis un autre dossier, qui a son propre libft.h."""
+        elsewhere = self.tmp / "elsewhere"
+        elsewhere.mkdir()
+        (elsewhere / "libft.h").write_text(header)
+        here = os.getcwd()
+        os.chdir(str(elsewhere))
+        try:
+            return self.checks(**kwargs)
+        finally:
+            os.chdir(here)
+
     def status(self, result, key):
         found = [c for c in result.checks if c.key == key]
         self.assertTrue(found, "contrôle %s absent de %s" % (
@@ -269,6 +281,14 @@ class Symbols(Base):
         self.assertKo(result, "functions.static", "count_stuff")
         self.assertNotIn("ft_isspace", self.detail(result, "functions.static"))
 
+    def test_the_libft_h_of_the_current_folder_is_never_read(self):
+        self.edit("libft.h", "#endif", "int\tft_isspace(int c);\n\n#endif")
+        self.add_file("ft_isspace.c", "int\tft_isspace(int c)\n{\n\treturn (c == ' ');\n}\n\n"
+                      "int\tcount_stuff(void)\n{\n\treturn (0);\n}\n")
+        result = self.checks_from_elsewhere("int\tcount_stuff(void);\n")
+        self.assertKo(result, "functions.static", "count_stuff")
+        self.assertNotIn("ft_isspace", self.detail(result, "functions.static"))
+
     def test_static_helper_is_fine(self):
         self.edit("ft_strlen.c", "size_t\tft_strlen", "static int\tcount_stuff(void)\n{\n\treturn (0);\n}\n\nsize_t\tft_strlen")
         self.edit("ft_strlen.c", "(void)s;", "(void)s;\n\t(void)count_stuff;")
@@ -334,6 +354,11 @@ class Prototypes(Base):
         self.edit("libft.h", "int\tft_atoi(const char *nptr);\n", "")
         self.edit("ft_atoi.c", '#include "libft.h"', "")
         self.assertKo(self.checks(), "header.prototypes", "ft_atoi")
+
+    def test_the_libft_h_of_the_current_folder_is_never_read(self):
+        result = self.checks_from_elsewhere("#ifndef LIBFT_H\n# define LIBFT_H\n\n#endif\n")
+        for key in ("header.prototypes", "header.t_list"):
+            self.assertEqual(self.status(result, key), "OK", self.detail(result, key))
 
     def test_const_spelling_does_not_matter(self):
         self.edit("libft.h", "int\tft_atoi(const char *nptr);", "int\tft_atoi(char const *str);")

@@ -14,9 +14,9 @@ vulnerability**), never in a public issue or a pull request. It may be written i
 
 In scope:
 
-- anything Libfterator itself writes, deletes or runs outside the files it uses: its folders `build/` (with
-  the copy of the project in `build/work/`, removed at the end) and `out/` (the logs of the last 10 runs, the
-  older ones deleted), inside the folder of Libfterator, and the file given to `--json`;
+- anything Libfterator itself writes, deletes or runs outside the files it uses (its folders `build/`, with
+  the copy of the project in `build/work/` removed at the end, and `out/`, the logs of the last 10 runs with
+  the older ones deleted, inside the folder of Libfterator; the file given to `--json`);
 - any change to the project you test: Libfterator works on a copy and only reads the project.
 
 Out of scope: your own programs. Libfterator builds and runs the project you give it, on your machine and with

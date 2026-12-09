@@ -1,5 +1,8 @@
 """Tests de bout en bout du lanceur, y compris les modes valgrind et ASan."""
+import argparse
+import gc
 import io
+import itertools
 import json
 import os
 import re
@@ -8,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import warnings
 from contextlib import redirect_stdout
 from pathlib import Path
 from unittest import mock
@@ -17,7 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from driver import __version__, build, cli, report  # noqa: E402
 from driver.lang import set_lang  # noqa: E402
-from fixture import make_fixture  # noqa: E402
+from fixture import make_fixture, use_gcc_o2_calloc  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 CLI = str(ROOT / "libfterator")
@@ -162,6 +166,24 @@ class Robustness(Cli):
         self.assertEqual(proc.returncode, 1)
         self.assertNoTraceback(proc)
 
+    @unittest.skipIf(os.geteuid() == 0, "root lit tous les fichiers")
+    def test_an_unreadable_file_gives_a_clear_error_never_a_traceback(self):
+        (self.lib / "secret.txt").write_text("x")
+        (self.lib / "secret.txt").chmod(0)
+        proc = self.run_cli()
+        self.assertNoTraceback(proc)
+        self.assertEqual(proc.returncode, 2, proc.stdout)
+        self.assertIn("secret.txt", proc.stdout)
+        error = json.loads(self.json.read_text(encoding="utf-8"))["error"]
+        self.assertIn("secret.txt", error["title"])
+        self.assertIn("Permission denied", error["detail"])
+        stream = subprocess.run([CLI, str(self.lib), "--stream", "--lang", "en"],
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                universal_newlines=True, timeout=60)
+        events = [json.loads(line) for line in stream.stdout.splitlines()]
+        self.assertEqual([e["event"] for e in events], ["start", "error"])
+        self.assertIn("Unreadable file in the project: secret.txt", events[1]["title"])
+
     def test_path_with_spaces(self):
         spaced = self.tmp / "dossier avec espaces"
         shutil.move(str(self.lib), str(spaced))
@@ -173,6 +195,22 @@ class Robustness(Cli):
         (self.lib / "libfterator_v2").mkdir()
         (self.lib / "libfterator_v2" / "ft_ignored.c").write_text("not c at all\n")
         proc = self.run_cli("--run", "bzero/size_zero")
+        self.assertEqual(proc.returncode, 0, proc.stdout)
+
+
+class GccCalloc(Cli):
+    """gcc -O2 change le malloc et la boucle de zéros d'un ft_calloc correct en calloc :
+    ce bloc doit être suivi, libéré et mis en échec comme ceux de malloc."""
+
+    def test_a_correct_ft_calloc_built_by_gcc_o2_passes(self):
+        if not use_gcc_o2_calloc(self.lib):
+            self.skipTest("gcc absent, ou il ne change pas malloc + zéros en calloc")
+        proc = self.run_cli("--run", "calloc/")
+        results = self.results()
+        self.assertTrue(results, proc.stdout)
+        bad = {name: (t["status"], t["detail"]) for name, t in results.items()
+               if t["status"] != "PASS"}
+        self.assertEqual(bad, {})
         self.assertEqual(proc.returncode, 0, proc.stdout)
 
 
@@ -256,6 +294,18 @@ class Stream(Cli):
         self.assertLess(first_check, first_test)
         self.assertEqual(set(events[first_check]), {"event", "key", "group", "label", "status", "detail"})
         self.assertEqual(set(events[first_test]), {"event", "name", "status", "detail", "ms"})
+
+    def test_each_group_of_checks_comes_in_one_block(self):
+        """42pal écrit le nom du groupe à chaque changement : Fichiers une seule fois."""
+        _, events = self.events()
+        checks = [e for e in events if e["event"] == "check"]
+        self.assertIn("files.unused", [e["key"] for e in checks])
+        streamed = [group for group, _ in itertools.groupby(e["group"] for e in checks)]
+        self.assertEqual(len(streamed), len(set(streamed)), streamed)
+        conformity = json.loads(self.json.read_text(encoding="utf-8"))["conformity"]
+        written = [group for group, _ in itertools.groupby(c["group"] for c in conformity)]
+        self.assertEqual(written, ["Fichiers", "README", "Header", "Makefile", "Fonctions"])
+        self.assertEqual(sorted(e["key"] for e in checks), sorted(c["key"] for c in conformity))
 
     def test_the_number_of_tests_comes_before_them(self):
         _, events = self.events("--no-conformity")
@@ -372,6 +422,64 @@ class AbnormalExit(Cli):
         self.assertIn("The test runner: exit code 2.", data["error"]["detail"])
         self.assertIn("fork: Resource temporarily unavailable", data["error"]["detail"])
         self.assertIn("  Tests      : 2/2  (incomplete run)\n", out.getvalue())
+
+
+class Logs(unittest.TestCase):
+    """out/ garde les derniers logs seulement, et toujours celui du run (42pal en montre le lien)."""
+
+    def setUp(self):
+        self.out = Path(tempfile.mkdtemp(prefix="lft-out-"))
+        self.addCleanup(shutil.rmtree, str(self.out), True)
+
+    def write_log(self):
+        rep = report.Reporter(stream=io.StringIO(), color=False)
+        rep.echo("RÉSUMÉ")
+        return report.write_log(self.out, rep)
+
+    def logs(self):
+        return sorted(p.name for p in self.out.glob("libfterator_*.log"))
+
+    def test_only_the_last_logs_are_kept(self):
+        old = ["libfterator_20260101_0000%02d_000000.log" % i for i in range(15)]
+        for name in old:
+            (self.out / name).write_text("old\n")
+        (self.out / "notes.txt").write_text("mine\n")
+        log = self.write_log()
+        self.assertEqual(log.read_text(encoding="utf-8"), "RÉSUMÉ\n")
+        self.assertEqual(self.logs(), old[-(report.KEPT_LOGS - 1):] + [log.name])
+        self.assertTrue((self.out / "notes.txt").exists())
+
+    def test_the_log_of_the_run_is_always_kept(self):
+        future = ["libfterator_29990101_0000%02d_000000.log" % i for i in range(12)]
+        for name in future:
+            (self.out / name).write_text("future\n")
+        log = self.write_log()
+        self.assertTrue(log.exists())
+        self.assertEqual(len(self.logs()), report.KEPT_LOGS)
+
+    def test_successive_runs_never_go_past_the_limit(self):
+        for _ in range(report.KEPT_LOGS + 3):
+            log = self.write_log()
+        self.assertEqual(len(self.logs()), report.KEPT_LOGS)
+        self.assertIn(log.name, self.logs())
+
+
+class RunTests(unittest.TestCase):
+    def test_the_output_of_the_runner_is_closed(self):
+        """Sinon une ResourceWarning à chaque run (python3 -W error::ResourceWarning)."""
+        runner = Path(tempfile.mkdtemp(prefix="lft-cli-")) / "runner"
+        self.addCleanup(shutil.rmtree, str(runner.parent), True)
+        runner.write_text("#!/bin/sh\nprintf 'PASS\\tbzero/basic\\t1\\t\\n'\n")
+        runner.chmod(0o755)
+        args = argparse.Namespace(timeout=5, seed=42, run=None)
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            results, code, _ = cli.run_tests(runner, args)
+            gc.collect()
+        self.assertEqual([r.name for r in results], ["bzero/basic"])
+        self.assertEqual(code, 0)
+        self.assertEqual([str(w.message) for w in caught if issubclass(w.category, ResourceWarning)],
+                         [])
 
 
 class IncompleteRun(unittest.TestCase):

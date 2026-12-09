@@ -30,7 +30,7 @@ The messages are in French by default: `--lang en` gives them in English (42pal 
 | README | first line in italics with the logins, sections Description, Instructions, Resources, use of AI, description of the library |
 | Header | exact prototypes (including `unsigned int ft_lstsize`), `t_list`, include guard, no `restrict` |
 | Makefile | `NAME`, rules, `cc`, `-Wall -Wextra -Werror`, `ar`, no `libtool` and no `-std=c99`, no relink, what `clean`, `fclean`, `re` do |
-| Functions | all 43 there with `make` alone, helpers `static`, no globals, external functions allowed function by function |
+| Functions | all 43 there with `make` alone, helpers `static` (a function declared in `libft.h` is public), no globals, external functions allowed function by function |
 | Norm | norminette, if it is installed |
 
 Each check gives `OK` or `KO`. `WARN` (a point to look at) and `SKIP` (the check could not be done) do not count in the score.
@@ -104,7 +104,7 @@ UNDEFINED CASES, for information (not counted)
 | `--stream` | one JSON line per event on the output, as the run goes (for a live display) |
 | `--version` | shows the version |
 
-The exit code is `0` if everything passes, `1` if there is a KO and `2` for a wrong use. Each run writes a report in `out/`.
+The exit code is `0` if everything passes, `1` if there is a KO and `2` for a wrong use. Each run writes a report in `out/`, which keeps those of the last 10 runs.
 
 The JSON is for other tools, like [42pal](https://github.com/Blaeste/42pal). It is written even when nothing could run, and its `format` field (`1` today) changes if a field changes meaning:
 

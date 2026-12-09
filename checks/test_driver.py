@@ -11,7 +11,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from fixture import make_fixture  # noqa: E402
+from fixture import make_fixture, use_gcc_o2_calloc  # noqa: E402
 from driver import build, conformity, project, subject  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -38,6 +38,18 @@ class Base(unittest.TestCase):
         result = conformity.run_all(ws, **kwargs)
         self.ws = ws
         return result
+
+    def checks_from_elsewhere(self, header, **kwargs):
+        """Les contrôles lancés depuis un autre dossier, qui a son propre libft.h."""
+        elsewhere = self.tmp / "elsewhere"
+        elsewhere.mkdir()
+        (elsewhere / "libft.h").write_text(header)
+        here = os.getcwd()
+        os.chdir(str(elsewhere))
+        try:
+            return self.checks(**kwargs)
+        finally:
+            os.chdir(here)
 
     def status(self, result, key):
         found = [c for c in result.checks if c.key == key]
@@ -193,6 +205,71 @@ class Files(Base):
         self.assertKo(self.checks(), "files.unused", "ft_unused.c")
 
 
+class ReadOnly(Base):
+    """Un projet en lecture seule (un dépôt monté sans écriture) se teste sur une copie à nous."""
+
+    def tearDown(self):
+        for path in [self.lib] + list(self.lib.rglob("*")):
+            path.chmod(0o755)
+        super().tearDown()
+
+    def test_a_read_only_project_is_tested_on_a_writable_copy(self):
+        for path in self.lib.iterdir():
+            path.chmod(0o444)
+        self.lib.chmod(0o555)
+        result = self.checks()
+        bad = [(c.key, c.status, c.detail) for c in result.checks
+               if c.status not in ("OK", "SKIP")]
+        self.assertEqual(bad, [])
+        self.ws.cleanup()
+        self.assertFalse(self.ws.root.exists())
+
+    def test_a_folder_made_read_only_during_the_run_is_removed(self):
+        ws = project.Workspace(self.lib, self.tmp / "work")
+        (ws.lib / "obj").mkdir()
+        (ws.lib / "obj" / "ft_strlen.o").write_text("x")
+        (ws.lib / "obj").chmod(0o555)
+        ws.cleanup()
+        self.assertFalse(ws.root.exists())
+
+
+@unittest.skipIf(os.geteuid() == 0, "root lit tous les fichiers")
+class Unreadable(Base):
+    """Un fichier illisible arrête la copie : CopyError le nomme, rien ne reste dans work."""
+
+    def tearDown(self):
+        for path in [self.lib] + list(self.lib.rglob("*")):
+            path.chmod(0o755)
+        super().tearDown()
+
+    def copy_error(self):
+        work = self.tmp / "work"
+        with self.assertRaises(project.CopyError) as caught:
+            project.Workspace(self.lib, work)
+        self.assertEqual(list(work.iterdir()), [])
+        return dict(caught.exception.files)
+
+    def test_an_unreadable_file_is_named_with_its_reason(self):
+        (self.lib / "secret.txt").write_text("x")
+        (self.lib / "secret.txt").chmod(0)
+        self.assertEqual(self.copy_error(), {"secret.txt": "Permission denied"})
+
+    def test_an_unreadable_folder_is_named(self):
+        (self.lib / "private").mkdir()
+        (self.lib / "private" / "notes.txt").write_text("x")
+        (self.lib / "private").chmod(0)
+        self.assertEqual(list(self.copy_error()), ["private"])
+
+    def test_a_read_only_folder_with_an_unreadable_file_leaves_nothing(self):
+        sub = self.lib / "sub"
+        sub.mkdir()
+        (sub / "a_readable.c").write_text("x")
+        (sub / "z_secret.c").write_text("x")
+        (sub / "z_secret.c").chmod(0)
+        sub.chmod(0o555)
+        self.assertEqual(self.copy_error(), {"sub/z_secret.c": "Permission denied"})
+
+
 class Symbols(Base):
     def add_file(self, name, code):
         (self.lib / name).write_text('#include "libft.h"\n' + code)
@@ -205,6 +282,29 @@ class Symbols(Base):
     def test_non_static_helper_is_ko(self):
         self.edit("ft_strlen.c", "size_t\tft_strlen", "int\tcount_stuff(void)\n{\n\treturn (0);\n}\n\nsize_t\tft_strlen")
         self.assertKo(self.checks(), "functions.static", "count_stuff")
+
+    def test_public_function_declared_in_the_header_is_fine(self):
+        self.edit("libft.h", "#endif", "int\tft_isspace(int c);\n\n#endif")
+        self.add_file("ft_isspace.c", "int\tft_isspace(int c)\n{\n\treturn (c == ' ');\n}\n")
+        result = self.checks()
+        self.assertEqual(self.status(result, "functions.static"), "OK",
+                         self.detail(result, "functions.static"))
+
+    def test_only_the_functions_missing_from_the_header_must_be_static(self):
+        self.edit("libft.h", "#endif", "int\tft_isspace(int c);\n\n#endif")
+        self.add_file("ft_isspace.c", "int\tft_isspace(int c)\n{\n\treturn (c == ' ');\n}\n\n"
+                      "int\tcount_stuff(void)\n{\n\treturn (0);\n}\n")
+        result = self.checks()
+        self.assertKo(result, "functions.static", "count_stuff")
+        self.assertNotIn("ft_isspace", self.detail(result, "functions.static"))
+
+    def test_the_libft_h_of_the_current_folder_is_never_read(self):
+        self.edit("libft.h", "#endif", "int\tft_isspace(int c);\n\n#endif")
+        self.add_file("ft_isspace.c", "int\tft_isspace(int c)\n{\n\treturn (c == ' ');\n}\n\n"
+                      "int\tcount_stuff(void)\n{\n\treturn (0);\n}\n")
+        result = self.checks_from_elsewhere("int\tcount_stuff(void);\n")
+        self.assertKo(result, "functions.static", "count_stuff")
+        self.assertNotIn("ft_isspace", self.detail(result, "functions.static"))
 
     def test_static_helper_is_fine(self):
         self.edit("ft_strlen.c", "size_t\tft_strlen", "static int\tcount_stuff(void)\n{\n\treturn (0);\n}\n\nsize_t\tft_strlen")
@@ -251,6 +351,16 @@ class Symbols(Base):
         self.assertEqual(self.status(result, "functions.externals"), "WARN")
 
 
+    def test_calloc_put_there_by_gcc_o2_is_not_ko(self):
+        if not use_gcc_o2_calloc(self.lib):
+            self.skipTest("gcc absent, ou il ne change pas malloc + zéros en calloc")
+        result = self.checks()
+        self.assertEqual(self.status(result, "functions.externals"), "WARN",
+                         self.detail(result, "functions.externals"))
+        self.assertIn("ft_calloc", self.detail(result, "functions.externals"))
+        self.assertIn("calloc", self.detail(result, "functions.externals"))
+
+
 class Prototypes(Base):
     def test_lstsize_must_return_unsigned(self):
         self.edit("libft.h", "unsigned int\tft_lstsize", "int\tft_lstsize")
@@ -261,6 +371,11 @@ class Prototypes(Base):
         self.edit("libft.h", "int\tft_atoi(const char *nptr);\n", "")
         self.edit("ft_atoi.c", '#include "libft.h"', "")
         self.assertKo(self.checks(), "header.prototypes", "ft_atoi")
+
+    def test_the_libft_h_of_the_current_folder_is_never_read(self):
+        result = self.checks_from_elsewhere("#ifndef LIBFT_H\n# define LIBFT_H\n\n#endif\n")
+        for key in ("header.prototypes", "header.t_list"):
+            self.assertEqual(self.status(result, key), "OK", self.detail(result, key))
 
     def test_const_spelling_does_not_matter(self):
         self.edit("libft.h", "int\tft_atoi(const char *nptr);", "int\tft_atoi(char const *str);")

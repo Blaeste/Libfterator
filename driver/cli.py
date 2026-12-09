@@ -92,17 +92,17 @@ def run_tests(exe, args, extra=(), env=None, on_result=None):
     if args.run:
         cmd += ["--run", args.run]
     # Dans un fichier et pas un pipe : le runner n'y est jamais bloqué.
+    # Le with de Popen ferme sa sortie et attend sa fin.
     with tempfile.TemporaryFile() as errors:
-        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=errors,
-                                universal_newlines=True, errors="replace", env=env)
-        results = []
-        for line in proc.stdout:
-            parsed = report.parse_line(line)
-            if parsed:
-                results.append(parsed)
-                if on_result is not None:
-                    on_result(parsed)
-        proc.wait()
+        with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=errors,
+                              universal_newlines=True, errors="replace", env=env) as proc:
+            results = []
+            for line in proc.stdout:
+                parsed = report.parse_line(line)
+                if parsed:
+                    results.append(parsed)
+                    if on_result is not None:
+                        on_result(parsed)
         errors.seek(0)
         stderr = errors.read().decode("utf-8", "replace")
     return results, proc.returncode, stderr
@@ -236,21 +236,44 @@ def main(argv=None):
     if args.gdb and shutil.which("gdb") is None:
         return _usage_error(args, rep, tr("gdb n'est pas installé", "gdb is not installed"))
 
-    ws = project.Workspace(source, ROOT / "build" / "work", tester_root=ROOT)
+    try:
+        ws = project.Workspace(source, ROOT / "build" / "work", tester_root=ROOT)
+    except project.CopyError as err:
+        return _usage_error(args, rep, *_copy_error(err.files))
     try:
         return _run(args, rep, ws, cc)
     finally:
         ws.cleanup()
 
 
-def _usage_error(args, rep, title):
+def _usage_error(args, rep, title, detail=""):
     """Une erreur avant tout test : dite, et gardée dans le JSON s'il est demandé."""
-    rep.error(title)
-    stream.emit("error", title=title, detail="")
+    rep.error(title, detail)
+    stream.emit("error", title=title, detail=detail)
     if args.json:
         report.to_json(args.json, None, [], args.seed, lang(),
-                       error={"title": title, "detail": ""})
+                       error={"title": title, "detail": detail})
     return EXIT_USAGE
+
+
+def _copy_error(files):
+    """Le titre et le détail de l'erreur d'un projet qui n'a pas pu être copié."""
+    names = [name for name, _ in files]
+    if len(names) == 1:
+        title = tr("Fichier illisible dans le projet : %s",
+                   "Unreadable file in the project: %s") % names[0]
+    else:
+        title = tr("%d fichiers illisibles dans le projet : %s",
+                   "%d unreadable files in the project: %s") % (
+            len(names), ", ".join(names[:3]) + (", …" if len(names) > 3 else ""))
+    lines = [tr("%s : %s", "%s: %s") % (name, reason) for name, reason in files[:10]]
+    if len(files) > 10:
+        lines.append("…")
+    lines.append(tr("Les tests ne peuvent pas tourner : rends ces fichiers lisibles "
+                    "(chmod u+r) ou retire-les, puis relance.",
+                    "The tests cannot run: make these files readable (chmod u+r) or "
+                    "remove them, then run again."))
+    return title, "\n".join(lines)
 
 
 def _run(args, rep, ws, cc):

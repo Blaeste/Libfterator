@@ -11,7 +11,7 @@ from .lang import tr
 ROOT = Path(__file__).resolve().parent.parent
 ENGINE = ROOT / "engine"
 TESTS = ROOT / "tests"
-WRAP = "-Wl,--wrap=malloc,--wrap=free"
+WRAP = "-Wl,--wrap=malloc,--wrap=free,--wrap=calloc"
 BASE_FLAGS = ("-g", "-O0", "-w", "-fno-builtin", "-fno-omit-frame-pointer")
 
 

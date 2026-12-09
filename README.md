@@ -162,4 +162,6 @@ To run the tests of the tester itself:
 python3 -m unittest discover -s checks
 ```
 
+Before a pull request, read [CONTRIBUTING.md](CONTRIBUTING.md).
+
 The mapping between the 329 tests of v1 and those of v2 is in [docs/PORTAGE.md](docs/PORTAGE.md) (in French).

@@ -12,4 +12,5 @@
 - [ ] No working libft and no subject PDF in the commits
 - [ ] If `--json` or `--stream` changed: the matching change in 42pal
 - [ ] If a message changed: both languages, with `tr()` in Python or `TR()` in C
-- [ ] Small commits in Conventional Commits, each a sentence that says the behavior
+- [ ] Small commits in Conventional Commits, each a sentence that says the behavior; one topic in this
+  pull request

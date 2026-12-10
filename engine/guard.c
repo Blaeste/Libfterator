@@ -5,7 +5,6 @@
 #include <string.h>
 #include <sys/mman.h>
 #include <ucontext.h>
-#include "lft_test.h"
 #include "lft_internal.h"
 
 #define ALT_STACK_SIZE (64 * 1024)

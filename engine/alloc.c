@@ -8,7 +8,6 @@
 #include <string.h>
 #include <sys/mman.h>
 #include <unistd.h>
-#include "lft_test.h"
 #include "lft_internal.h"
 
 #define POISON 0xA5

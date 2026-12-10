@@ -482,3 +482,9 @@ long	lft_mf_failed_malloc(void)
 {
 	return (g_injected ? g_fail_at : 0);
 }
+
+/* The malloc number `call` (counted from 1) returns NULL, once. */
+void	lft_fail_malloc_at(long call)
+{
+	g_fail_at = call;
+}

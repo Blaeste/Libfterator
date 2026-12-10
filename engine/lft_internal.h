@@ -46,6 +46,7 @@ void				lft_set_real_malloc(int real);
 int					lft_real_malloc(void);
 void				lft_check_leaks(void);
 long				lft_mf_failed_malloc(void);
+void				lft_fail_malloc_at(long call);
 void				lft_install_fault_handler(void);
 
 #endif

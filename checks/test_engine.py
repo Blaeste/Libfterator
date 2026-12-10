@@ -310,6 +310,10 @@ class MallocFailures(unittest.TestCase):
         name = "mf/test_blocks_are_never_injected"
         self.assertEqual(self.res.status(name), "PASS", self.res.detail(name))
 
+    def test_fail_malloc_at_fails_that_call_once(self):
+        name = "mf/fail_malloc_at_fails_that_call_once"
+        self.assertEqual(self.res.status(name), "PASS", self.res.detail(name))
+
 
 if __name__ == "__main__":
     unittest.main()

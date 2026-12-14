@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "lft_test.h"
+#include "lft_internal.h"
 
 static char	*good_three(void)
 {
@@ -143,4 +144,25 @@ TEST(mf, calloc_fails_in_its_turn)
 		else
 			free(p);
 	}
+}
+
+/* lft_fail_malloc_at() : Linerator et Printerator choisissent le malloc qui
+** échoue, compté depuis le début du processus. */
+TEST(mf, fail_malloc_at_fails_that_call_once)
+{
+	long	start = lft_malloc_calls();
+	char	*a;
+	char	*b;
+	char	*c;
+
+	lft_fail_malloc_at(start + 2);
+	a = malloc(1);
+	b = malloc(2);
+	c = malloc(3);
+	ASSERT_NOT_NULL(a);
+	ASSERT_NULL(b);
+	ASSERT_NOT_NULL(c);
+	ASSERT_EQ(lft_malloc_calls(), start + 3);
+	free(a);
+	free(c);
 }

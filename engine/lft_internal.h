@@ -5,6 +5,13 @@
 # include <stddef.h>
 # include <stdint.h>
 
+/* 1 avec --lang en. Même TR() que lft_test.h, qui peut être inclus avec : les
+** fichiers du moteur partagés avec Linerator et Printerator n'incluent que
+** celui-ci. */
+extern int	lft_en;
+
+# define TR(fr, en) (lft_en ? (en) : (fr))
+
 /* Lettre envoyée par le test au runner en fin d'exécution. */
 # define LFT_PASS 'P'
 # define LFT_FAIL 'F'
@@ -46,6 +53,7 @@ void				lft_set_real_malloc(int real);
 int					lft_real_malloc(void);
 void				lft_check_leaks(void);
 long				lft_mf_failed_malloc(void);
+void				lft_fail_malloc_at(long call);
 void				lft_install_fault_handler(void);
 
 #endif
